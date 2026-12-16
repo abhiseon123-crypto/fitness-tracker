@@ -59,6 +59,7 @@ svg.spark{width:100%;height:80px;margin-top:12px}
 #toast{position:fixed;left:50%;bottom:calc(88px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s;z-index:9;max-width:90vw}
 #toast.on{opacity:1}#toast.err{background:var(--bad);color:#fff}
 dialog{border:1.5px solid var(--ink);border-radius:12px;background:var(--panel);color:var(--ink);max-width:400px}
+#login{position:fixed;inset:0;z-index:20;background:var(--bg);display:grid;place-items:center;padding:24px}#login[hidden]{display:none}#login form{grid-template-columns:1fr;max-width:340px;width:100%;margin:0}
 @media(min-width:900px){body{padding:0 0 0 200px}nav{top:0;right:auto;bottom:0;width:200px;flex-direction:column;border-top:0;border-right:1px solid var(--line);padding:24px 12px}
 nav a{flex:none;flex-direction:row;gap:12px;padding:12px;border-top:0;border-left:3px solid transparent;margin:0;font-size:1rem}nav a[aria-current=page]{border-left-color:var(--accent)}#toast{bottom:24px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -114,12 +115,12 @@ nav a{flex:none;flex-direction:row;gap:12px;padding:12px;border-top:0;border-lef
 <label>Goal weight (kg)<input type="number" name="gw" step="0.1"></label><label>Daily calories<input type="number" name="kcal" min="800" max="6000"></label><label>Daily steps<input type="number" name="stepgoal" min="1000"></label>
 <label>Gym start<input type="time" name="gs"></label><label>Gym end<input type="time" name="ge"></label><button class="go">Save profile</button></form></section>
 <section><h2>Appearance</h2><div class="row"><select id="theme" aria-label="Theme" style="max-width:200px"><option value="">Match system<option value="light">Light<option value="dark">Dark</select></div></section>
-<section><h2>Gemini API key</h2><p class="mute">Needed for AI estimates and plans. Free from <a href="https://aistudio.google.com" style="color:var(--accent)">aistudio.google.com</a>. Stored only in this browser and sent straight to Google. Don't share this app's hosted link while a key is saved.</p>
-<form id="fKey"><label class="full">API key<input type="password" name="k" autocomplete="off"></label><button class="go">Save key</button><button type="button" class="alt" id="bKeyDel">Remove key</button></form></section>
+<section><h2>Account</h2><p class="mute">AI features run through your private server, so no API key is stored in this app.</p><div class="row"><button class="alt" id="bOut">Sign out</button></div></section>
 <section><h2>Your data</h2><p class="mute">Everything lives in this browser. Export a backup before clearing site data.</p>
 <div class="row"><button class="alt" id="bExp">Export (JSON)</button><button class="alt" id="bImp">Import (JSON)</button><button class="alt" id="bWipe">Clear all data</button></div><input type="file" id="fImp" accept="application/json" hidden>
 <p class="mute" style="margin-top:14px">AI estimates are approximations, not medical advice.</p></section></div>
 </main>
+<div id="login" hidden><form id="fLogin"><h1>My Fitness</h1><p class="mute">Sign in to use your tracker and AI estimates.</p><label>Password<input id="pw" type="password" autocomplete="current-password" required></label><p id="lerr" role="alert" style="color:var(--bad);margin:0"></p><button class="go">Sign in</button></form></div>
 <dialog id="dlg"><form method="dialog" style="display:block"><h2>Clear all data?</h2><p>This removes weights, steps, exercises, meals, plans and your profile from this device. Your API key is kept. It can't be undone.</p><div class="row"><button class="alt" value="x">Keep data</button><button id="yes" value="y">Clear data</button></div></form></dialog>
 <div id="toast" role="status" aria-live="polite"></div>
 <script>
@@ -160,9 +161,13 @@ function render(){
  $('#theme').value=S.theme||'';document.documentElement.dataset.theme=S.theme||'';if(!S.theme)document.documentElement.removeAttribute('data-theme');
 }
 
-async function ai(parts){const k=localStorage.getItem(AK);if(!k){toast('Add your Gemini API key in Profile first.',1);location.hash='#profile';throw 0}
- const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=${encodeURIComponent(k)}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contents:[{parts}],generationConfig:{responseMimeType:'application/json'}})});
- if(!r.ok){toast(r.status===400||r.status===403?'Google rejected the API key. Check it in Profile.':r.status===429?'Rate limit reached. Wait a minute and try again.':'The AI request failed. Try again.',1);throw 0}
+const API='https://YOUR-WORKER.YOUR-SUBDOMAIN.workers.dev';
+const token=()=>localStorage.getItem('fitness.token');
+function gate(show){$('#login').hidden=!show;if(show)$('#pw').focus()}
+async function ai(parts){if(!token()){gate(true);throw 0}
+ let r;try{r=await fetch(API+'/ai',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token()},body:JSON.stringify({parts})})}catch(e){toast('Could not reach the server. Check your connection.',1);throw 0}
+ if(r.status===401){localStorage.removeItem('fitness.token');gate(true);toast('Session expired. Sign in again.',1);throw 0}
+ if(!r.ok){toast(r.status===429?'Rate limit reached. Wait a minute and try again.':'The AI request failed. Try again.',1);throw 0}
  const j=await r.json();try{return JSON.parse(j.candidates[0].content.parts[0].text)}catch(e){toast('The AI reply was unreadable. Try again.',1);throw 0}}
 const busy=async(btn,fn)=>{const t=btn.textContent;btn.disabled=true;btn.textContent='Working…';try{await fn()}catch(e){if(e)console.error(e)}finally{btn.disabled=false;btn.textContent=t}};
 const ctx=()=>`Profile: ${JSON.stringify(S.prof)}. Latest weight: ${[...S.weights].sort((a,b)=>a.d.localeCompare(b.d)).at(-1)?.v??'unknown'} kg.`;
@@ -171,11 +176,9 @@ $('#fSteps').onsubmit=e=>{e.preventDefault();const f=e.target;S.steps[f.d.value]
 $('#fWeight').onsubmit=e=>{e.preventDefault();const f=e.target;S.weights=S.weights.filter(x=>x.d!==f.d.value).concat({d:f.d.value,v:+f.v.value});save();render();f.v.value='';toast('Weight logged.')};
 $('#fProf').onsubmit=e=>{e.preventDefault();const f=e.target;S.prof={};for(const el of f.elements)if(el.name&&el.value)S.prof[el.name]=el.value;save();render();toast('Profile saved.')};
 $('#theme').onchange=e=>{S.theme=e.target.value;save();render()};
-$('#fKey').onsubmit=e=>{e.preventDefault();const k=e.target.k.value.trim();if(!k)return;localStorage.setItem(AK,k);e.target.k.value='';toast('API key saved on this device.')};
-$('#bKeyDel').onclick=()=>{localStorage.removeItem(AK);toast('API key removed.')};
 $('#fEx').onsubmit=e=>{e.preventDefault();const f=e.target,b=f.querySelector('button');busy(b,async()=>{
  const o={id:Date.now(),name:f.name.value.trim(),d:f.d.value,sets:+f.sets.value||0,reps:+f.reps.value||0,kg:+f.kg.value||0,min:+f.min.value||0,kcal:0};
- try{const r=await ai([{text:`Estimate calories burned for this exercise. ${ctx()} Exercise: ${JSON.stringify(o)}. Reply as JSON {"kcal":number}.`}]);o.kcal=Math.round(+r.kcal||0)}catch(x){if(!localStorage.getItem(AK))return}
+ try{const r=await ai([{text:`Estimate calories burned for this exercise. ${ctx()} Exercise: ${JSON.stringify(o)}. Reply as JSON {"kcal":number}.`}]);o.kcal=Math.round(+r.kcal||0)}catch(x){if(!token())return}
  S.ex.push(o);save();render();f.name.value='';toast(o.kcal?`Logged. About ${o.kcal} kcal burned.`:'Logged without a calorie estimate.')})};
 $('#fMeal').onsubmit=e=>{e.preventDefault();const f=e.target,b=f.querySelector('button'),txt=f.t.value.trim(),file=f.p.files[0];
  if(!txt&&!file){toast('Describe the meal or add a photo.',1);return}
@@ -197,6 +200,15 @@ $('#fImp').onchange=async e=>{try{const j=JSON.parse(await e.target.files[0].tex
 $('#bWipe').onclick=()=>$('#dlg').showModal();
 $('#dlg').onclose=()=>{if($('#dlg').returnValue==='y'){S={weights:[],steps:{},ex:[],meals:[],plan:null,prof:{},theme:''};save();render();toast('All data cleared.')}};
 $$('input[type=date]').forEach(i=>i.value=today());
+$('#fLogin').onsubmit=async e=>{e.preventDefault();const b=e.target.querySelector('button');b.disabled=true;$('#lerr').textContent='';
+ try{const r=await fetch(API+'/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:$('#pw').value})});
+  if(r.status===401)$('#lerr').textContent='Wrong password. Try again.';
+  else if(!r.ok)throw 0;
+  else{localStorage.setItem('fitness.token',(await r.json()).token);$('#pw').value='';gate(false)}}
+ catch(x){$('#lerr').textContent='Could not reach the server. Check your connection.'}
+ b.disabled=false};
+$('#bOut').onclick=()=>{localStorage.removeItem('fitness.token');gate(true)};
+if(!token())gate(true);
 route();render();
 </script>
 </body>
