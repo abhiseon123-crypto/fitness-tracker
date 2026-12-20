@@ -185,7 +185,12 @@ async function ai(parts){const{data:{session}}=await sb.auth.getSession();if(!se
  let r;try{r=await fetch(SB_URL+'/functions/v1/ai',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.access_token,apikey:SB_KEY},body:JSON.stringify({parts})})}catch(e){toast('Could not reach the server. Check your connection.',1);throw 0}
  if(r.status===401){await sb.auth.signOut();toast('Session expired. Sign in again.',1);throw 0}
  if(!r.ok){toast(r.status===429?'Daily AI limit reached. Try again tomorrow.':'The AI request failed. Try again.',1);throw 0}
- const j=await r.json();try{return JSON.parse(j.candidates[0].content.parts[0].text)}catch(e){toast('The AI reply was unreadable. Try again.',1);throw 0}}
+ function readAI(j){const c=j&&j.candidates&&j.candidates[0];
+ const txt=((c&&c.content&&c.content.parts)||[]).filter(p=>!p.thought&&typeof p.text==='string').map(p=>p.text).join('').trim();
+ if(!txt){console.error('AI reply',j);throw new Error((c&&c.finishReason)||(j&&j.promptFeedback?'blocked':'empty'))}
+ const clean=txt.replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'');
+ try{return JSON.parse(clean)}catch(e){const m=clean.match(/[\[{][\s\S]*[\]}]/);if(m)return JSON.parse(m[0]);console.error('AI text',txt);throw e}}
+ const j=await r.json();try{return readAI(j)}catch(e){console.error(e);toast(e.message==='MAX_TOKENS'?'The AI reply was cut off. Try again.':/blocked|SAFETY/.test(e.message)?'The AI declined this request. Try rewording it.':'The AI reply was unreadable. Try again.',1);throw 0}}
 const busy=async(btn,fn)=>{const t=btn.textContent;btn.disabled=true;btn.textContent='Working…';try{await fn()}catch(e){if(e)console.error(e)}finally{btn.disabled=false;btn.textContent=t}};
 const ctx=()=>`Profile: ${JSON.stringify(S.prof)}. Latest weight: ${[...S.weights].sort((a,b)=>a.d.localeCompare(b.d)).at(-1)?.v??'unknown'} kg.`;
 
@@ -207,7 +212,8 @@ $('#bToday').onclick=e=>busy(e.target,async()=>{const r=await ai([{text:`Build o
  $('#today').innerHTML=`<div class="sess"><h3>${esc(r.title)}</h3><p>${esc(r.note)}</p><ul>${(r.items||[]).map(i=>`<li>${esc(i)}</li>`).join('')}</ul></div>`});
 $('#fPlan').onsubmit=e=>{e.preventDefault();const f=e.target;busy(f.querySelector('button'),async()=>{
  const r=await ai([{text:`Build a weekly workout plan. Goal: ${f.goal.value}. Experience: ${f.exp.value}. Days per week: ${f.days.value}. Equipment: ${f.eq.value}. Notes: ${f.notes.value}. ${ctx()} Reply as JSON array of {"day":string,"focus":string,"items":[string]}, including rest days.`}]);
- if(Array.isArray(r)){S.plan=r;save();render();toast('Weekly plan saved.')}})};
+ const arr=Array.isArray(r)?r:(r&&(r.plan||r.days||r.week||Object.values(r).find(Array.isArray)));
+ if(Array.isArray(arr)&&arr.length){S.plan=arr;save();render();toast('Weekly plan saved.')}else toast('The plan came back in an unexpected format. Try again.',1)})};
 $('#bClear').onclick=()=>{S.plan=null;save();render()};
 document.addEventListener('click',e=>{const x=e.target.closest('[data-ex],[data-m]');if(!x)return;
  if(x.dataset.ex)S.ex=S.ex.filter(i=>i.id!=x.dataset.ex);else S.meals=S.meals.filter(i=>i.id!=x.dataset.m);save();render();toast('Deleted.')});
