@@ -59,6 +59,11 @@ svg.spark{width:100%;height:80px;margin-top:12px}
 #toast{position:fixed;left:50%;bottom:calc(88px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s;z-index:9;max-width:90vw}
 #toast.on{opacity:1}#toast.err{background:var(--bad);color:#fff}
 dialog{border:1.5px solid var(--ink);border-radius:12px;background:var(--panel);color:var(--ink);max-width:400px}
+details.ex{border-bottom:1px solid var(--line)}details.ex summary{cursor:pointer;padding:12px 0;list-style:none;display:flex;gap:10px;align-items:baseline;min-height:44px}
+details.ex summary::-webkit-details-marker{display:none}details.ex summary:before{content:"+";font-weight:800;color:var(--accent);width:1ch}details.ex[open] summary:before{content:"\2212"}
+details.ex summary b{font-weight:700}details.ex .how{padding:0 0 16px 22px}
+.shots{display:grid;grid-template-columns:1fr 1fr;gap:8px;max-width:420px;margin:4px 0 10px}.shots figure{margin:0}.shots img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:8px;background:var(--line);display:block}
+.shots figcaption{font-size:.75rem;color:var(--mute);margin-top:2px}.how ol{margin:6px 0;padding-left:20px}.how li{margin:4px 0}.tag{font-size:.8rem;color:var(--mute)}
 #login{position:fixed;inset:0;z-index:20;background:var(--bg);display:grid;place-items:center;padding:24px}#login[hidden]{display:none}#login form{grid-template-columns:1fr;max-width:340px;width:100%;margin:0}
 @media(min-width:900px){body{padding:0 0 0 200px}nav{top:0;right:auto;bottom:0;width:200px;flex-direction:column;border-top:0;border-right:1px solid var(--line);padding:24px 12px}
 nav a{flex:none;flex-direction:row;gap:12px;padding:12px;border-top:0;border-left:3px solid transparent;margin:0;font-size:1rem}nav a[aria-current=page]{border-left-color:var(--accent)}#toast{bottom:24px}}
@@ -157,7 +162,7 @@ function render(){
   $('#spark').innerHTML=`<polyline fill="none" stroke="var(--accent)" stroke-width="2.5" vector-effect="non-scaling-stroke" points="${w.map((x,i)=>`${i/(w.length-1)*300},${72-(x.v-lo)/r*64}`).join(' ')}"/>`}else $('#spark').innerHTML='';
  $('#exList').innerHTML=S.ex.length?[...S.ex].sort((a,b)=>b.d.localeCompare(a.d)).map(e=>`<li><span class="t"><b>${esc(e.name)}</b><br><span class="mute">${esc(e.d)}${e.sets?` · ${e.sets}×${e.reps||'-'}`:''}${e.kg?` · ${e.kg} kg`:''}${e.min?` · ${e.min} min`:''}</span></span><span class="n">${e.kcal?fmt(e.kcal)+' kcal':''}</span><button class="del" data-ex="${e.id}" aria-label="Delete ${esc(e.name)}">Delete</button></li>`).join(''):'<li class="empty">Nothing logged yet. Add your first exercise above.</li>';
  $('#mealList').innerHTML=S.meals.length?[...S.meals].sort((a,b)=>b.d.localeCompare(a.d)||b.id-a.id).map(m=>`<li><span class="t"><b>${esc(m.desc)}</b><br><span class="mute">${esc(m.d)}</span></span><span class="n">${fmt(m.kcal)} kcal</span><button class="del" data-m="${m.id}" aria-label="Delete meal">Delete</button></li>`).join(''):'<li class="empty">No meals yet. Describe one above.</li>';
- $('#week').innerHTML=S.plan?S.plan.map(d=>`<div class="d"><b>${esc(d.day)}: ${esc(d.focus)}</b><ul>${(d.items||[]).map(i=>`<li>${esc(i)}</li>`).join('')}</ul></div>`).join(''):'<p class="empty">No plan saved yet.</p>';
+ $('#week').innerHTML=S.plan?S.plan.map(d=>`<div class="d"><b>${esc(d.day)}: ${esc(d.focus)}</b>${exList(d.items)}</div>`).join(''):'<p class="empty">No plan saved yet.</p>';
  const p=S.prof;for(const k in p){const f=$('#fProf')[k];if(f&&document.activeElement!==f)f.value=p[k]}
  $('#theme').value=S.theme||'';document.documentElement.dataset.theme=S.theme||'';if(!S.theme)document.documentElement.removeAttribute('data-theme');
 }
@@ -187,10 +192,26 @@ async function ai(parts){const{data:{session}}=await sb.auth.getSession();if(!se
  if(!r.ok){toast(r.status===429?'Daily AI limit reached. Try again tomorrow.':'The AI request failed. Try again.',1);throw 0}
  function readAI(j){const c=j&&j.candidates&&j.candidates[0];
  const txt=((c&&c.content&&c.content.parts)||[]).filter(p=>!p.thought&&typeof p.text==='string').map(p=>p.text).join('').trim();
- if(!txt){console.error('AI reply',j);throw new Error((c&&c.finishReason)||(j&&j.promptFeedback?'blocked':'empty'))}
+ if(!txt){console.error('AI reply',j);throw new Error((c&&c.finishReason)||(j&&j.promptFeedback?'blocked':'empty '+JSON.stringify(j).slice(0,110)))}
  const clean=txt.replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'');
  try{return JSON.parse(clean)}catch(e){const m=clean.match(/[\[{][\s\S]*[\]}]/);if(m)return JSON.parse(m[0]);console.error('AI text',txt);throw e}}
- const j=await r.json();try{return readAI(j)}catch(e){console.error(e);toast(e.message==='MAX_TOKENS'?'The AI reply was cut off. Try again.':/blocked|SAFETY/.test(e.message)?'The AI declined this request. Try rewording it.':'The AI reply was unreadable. Try again. [code: '+String(e&&e.message||e).slice(0,70)+']',1);throw 0}}
+ const j=await r.json();try{return readAI(j)}catch(e){console.error(e);toast(e.message==='MAX_TOKENS'?'The AI reply was cut off. Try again.':/blocked|SAFETY/.test(e.message)?'The AI declined this request. Try rewording it.':'The AI reply was unreadable. Try again. [code: '+String(e&&e.message||e).slice(0,150)+']',1);throw 0}}
+const DBBASE='https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/';
+let DB=null,dbP=null,lastSession=null;
+const STOP=new Set(['the','a','with','on','and','to','of','in']);
+const tok=s=>new Set(String(s).toLowerCase().replace(/[^a-z0-9 ]/g,' ').split(/\s+/).filter(w=>w&&!STOP.has(w)).map(w=>w.length>3?w.replace(/s$/,''):w));
+function loadDB(){if(!dbP)dbP=fetch(DBBASE+'dist/exercises.json').then(r=>r.ok?r.json():Promise.reject()).then(j=>{DB=j.map(x=>Object.assign(x,{_t:tok(x.name)}));render();if(lastSession)showSession(lastSession)}).catch(()=>{DB=null});return dbP}
+function findEx(name){if(!DB)return null;const q=tok(String(name).split(/[:(]/)[0]);if(!q.size)return null;let best=null,bs=0;
+ for(const e of DB){let o=0;for(const w of q)if(e._t.has(w))o++;const sc=o/Math.max(q.size,e._t.size);if(sc>bs){bs=sc;best=e}}
+ return bs>=.5?best:null}
+function exList(items){loadDB();if(!items||!items.length)return '<p class="mute">Rest and recover.</p>';
+ return items.map(i=>{const it=typeof i==='string'?{name:i}:i||{};const e=findEx(it.name||'');
+  const steps=(e&&e.instructions&&e.instructions.length?e.instructions:it.steps)||[];
+  const imgs=e?(e.images||[]).slice(0,2).map((u,k)=>`<figure><img loading="lazy" src="${esc(DBBASE+'exercises/'+u)}" alt="${esc(e.name)} ${k?'finish':'start'} position" onerror="this.closest('figure').remove()"><figcaption>${k?'Finish':'Start'}</figcaption></figure>`).join(''):'';
+  const muscles=e&&e.primaryMuscles&&e.primaryMuscles.length?`<p class="tag">Works: ${esc(e.primaryMuscles.join(', '))}${e.equipment?' · '+esc(e.equipment):''}</p>`:'';
+  const note=e?`<p class="tag">Reference: ${esc(e.name)}. Photos from free-exercise-db (public domain).</p>`:(DB?'<p class="tag">No reference photo found for this exercise.</p>':'<p class="tag">Loading reference photos…</p>');
+  return `<details class="ex"><summary><b>${esc(it.name||'Exercise')}</b><span class="mute">${esc(it.detail||'')}</span></summary><div class="how">${imgs?`<div class="shots">${imgs}</div>`:''}${muscles}${steps.length?`<ol>${steps.map(t=>`<li>${esc(t)}</li>`).join('')}</ol>`:''}${note}</div></details>`}).join('')}
+function showSession(r){lastSession=r;$('#today').innerHTML=`<div class="sess"><h3>${esc(r.title)}</h3><p>${esc(r.note)}</p>${exList(r.items)}</div>`}
 const busy=async(btn,fn)=>{const t=btn.textContent;btn.disabled=true;btn.textContent='Working…';try{await fn()}catch(e){if(e)console.error(e)}finally{btn.disabled=false;btn.textContent=t}};
 const ctx=()=>`Profile: ${JSON.stringify(S.prof)}. Latest weight: ${[...S.weights].sort((a,b)=>a.d.localeCompare(b.d)).at(-1)?.v??'unknown'} kg.`;
 
@@ -208,10 +229,11 @@ $('#fMeal').onsubmit=e=>{e.preventDefault();const f=e.target,b=f.querySelector('
   if(file){const data=await new Promise(r=>{const x=new FileReader();x.onload=()=>r(x.result.split(',')[1]);x.readAsDataURL(file)});parts.push({inline_data:{mime_type:file.type||'image/jpeg',data}})}
   const r=await ai(parts),kc=Math.round(+r.kcal||0),desc=r.desc||txt||'Meal';
   if(confirm(`${desc}: about ${kc} kcal. Log it?`)){S.meals.push({id:Date.now(),d:today(),desc,kcal:kc});save();render();f.reset();toast('Meal logged.')}})};
-$('#bToday').onclick=e=>busy(e.target,async()=>{const r=await ai([{text:`Build one workout session for today. ${ctx()} Eaten so far today: ${kcalOn(today())} kcal of ${S.prof.kcal||'unknown'} goal. Gym window: ${S.prof.gs||'?'} to ${S.prof.ge||'?'}. Reply as JSON {"title":string,"note":string,"items":[string]}.`}]);
- $('#today').innerHTML=`<div class="sess"><h3>${esc(r.title)}</h3><p>${esc(r.note)}</p><ul>${(r.items||[]).map(i=>`<li>${esc(i)}</li>`).join('')}</ul></div>`});
+$('#bToday').onclick=e=>busy(e.target,async()=>{const r=await ai([{text:`Build one workout session for today. ${ctx()} Eaten so far today: ${kcalOn(today())} kcal of ${S.prof.kcal||'unknown'} goal. Gym window: ${S.prof.gs||'?'} to ${S.prof.ge||'?'}. Reply as JSON {"title":string,"note":string,"items":[{"name":"standard English exercise name only, e.g. Barbell Squat","detail":"sets x reps, rest","steps":["3 to 4 short form cues"]}]}. Include warm-up and cool-down as items.`}]);
+ showSession(r)});
+
 $('#fPlan').onsubmit=e=>{e.preventDefault();const f=e.target;busy(f.querySelector('button'),async()=>{
- const r=await ai([{text:`Build a weekly workout plan. Goal: ${f.goal.value}. Experience: ${f.exp.value}. Days per week: ${f.days.value}. Equipment: ${f.eq.value}. Notes: ${f.notes.value}. ${ctx()} Reply as JSON array of {"day":string,"focus":string,"items":[string]}, including rest days.`}]);
+ const r=await ai([{text:`Build a weekly workout plan. Goal: ${f.goal.value}. Experience: ${f.exp.value}. Days per week: ${f.days.value}. Equipment: ${f.eq.value}. Notes: ${f.notes.value}. ${ctx()} Reply as JSON array of {"day":string,"focus":string,"items":[{"name":"standard English exercise name only","detail":"sets x reps"}]}, including rest days with empty items.`}]);
  const arr=Array.isArray(r)?r:(r&&(r.plan||r.days||r.week||Object.values(r).find(Array.isArray)));
  if(Array.isArray(arr)&&arr.length){S.plan=arr;save();render();toast('Weekly plan saved.')}else toast('The plan came back in an unexpected format. Try again.',1)})};
 $('#bClear').onclick=()=>{S.plan=null;save();render()};
