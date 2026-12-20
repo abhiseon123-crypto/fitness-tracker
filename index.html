@@ -190,7 +190,7 @@ async function ai(parts){const{data:{session}}=await sb.auth.getSession();if(!se
  if(!txt){console.error('AI reply',j);throw new Error((c&&c.finishReason)||(j&&j.promptFeedback?'blocked':'empty'))}
  const clean=txt.replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'');
  try{return JSON.parse(clean)}catch(e){const m=clean.match(/[\[{][\s\S]*[\]}]/);if(m)return JSON.parse(m[0]);console.error('AI text',txt);throw e}}
- const j=await r.json();try{return readAI(j)}catch(e){console.error(e);toast(e.message==='MAX_TOKENS'?'The AI reply was cut off. Try again.':/blocked|SAFETY/.test(e.message)?'The AI declined this request. Try rewording it.':'The AI reply was unreadable. Try again.',1);throw 0}}
+ const j=await r.json();try{return readAI(j)}catch(e){console.error(e);toast(e.message==='MAX_TOKENS'?'The AI reply was cut off. Try again.':/blocked|SAFETY/.test(e.message)?'The AI declined this request. Try rewording it.':'The AI reply was unreadable. Try again. [code: '+String(e&&e.message||e).slice(0,70)+']',1);throw 0}}
 const busy=async(btn,fn)=>{const t=btn.textContent;btn.disabled=true;btn.textContent='Working…';try{await fn()}catch(e){if(e)console.error(e)}finally{btn.disabled=false;btn.textContent=t}};
 const ctx=()=>`Profile: ${JSON.stringify(S.prof)}. Latest weight: ${[...S.weights].sort((a,b)=>a.d.localeCompare(b.d)).at(-1)?.v??'unknown'} kg.`;
 
