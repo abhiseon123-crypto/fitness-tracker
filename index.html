@@ -64,6 +64,7 @@ dialog{border:1.5px solid var(--ink);border-radius:12px;background:var(--panel);
 nav a{flex:none;flex-direction:row;gap:12px;padding:12px;border-top:0;border-left:3px solid transparent;margin:0;font-size:1rem}nav a[aria-current=page]{border-left-color:var(--accent)}#toast{bottom:24px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 </head>
 <body>
 <nav aria-label="Main">
@@ -115,12 +116,12 @@ nav a{flex:none;flex-direction:row;gap:12px;padding:12px;border-top:0;border-lef
 <label>Goal weight (kg)<input type="number" name="gw" step="0.1"></label><label>Daily calories<input type="number" name="kcal" min="800" max="6000"></label><label>Daily steps<input type="number" name="stepgoal" min="1000"></label>
 <label>Gym start<input type="time" name="gs"></label><label>Gym end<input type="time" name="ge"></label><button class="go">Save profile</button></form></section>
 <section><h2>Appearance</h2><div class="row"><select id="theme" aria-label="Theme" style="max-width:200px"><option value="">Match system<option value="light">Light<option value="dark">Dark</select></div></section>
-<section><h2>Account</h2><p class="mute">AI features run through your private server, so no API key is stored in this app.</p><div class="row"><button class="alt" id="bOut">Sign out</button></div></section>
+<section><h2>Account</h2><p class="mute" id="who"></p><p class="mute">Your data syncs to your account. AI features run on a private server, so no API key is stored in this app.</p><div class="row"><button class="alt" id="bOut">Sign out</button></div></section>
 <section><h2>Your data</h2><p class="mute">Everything lives in this browser. Export a backup before clearing site data.</p>
 <div class="row"><button class="alt" id="bExp">Export (JSON)</button><button class="alt" id="bImp">Import (JSON)</button><button class="alt" id="bWipe">Clear all data</button></div><input type="file" id="fImp" accept="application/json" hidden>
 <p class="mute" style="margin-top:14px">AI estimates are approximations, not medical advice.</p></section></div>
 </main>
-<div id="login" hidden><form id="fLogin"><h1>My Fitness</h1><p class="mute">Sign in to use your tracker and AI estimates.</p><label>Password<input id="pw" type="password" autocomplete="current-password" required></label><p id="lerr" role="alert" style="color:var(--bad);margin:0"></p><button class="go">Sign in</button></form></div>
+<div id="login"><form id="fLogin"><h1>My Fitness</h1><p class="mute" id="lt">Sign in to sync your data and use AI estimates.</p><label>Email<input id="em" type="email" autocomplete="email" required></label><label>Password<input id="pw" type="password" autocomplete="current-password" minlength="8" required></label><p id="lerr" role="alert" style="margin:0"></p><button class="go" id="bGo">Sign in</button><button type="button" class="alt" id="bMode">New here? Create an account</button></form></div>
 <dialog id="dlg"><form method="dialog" style="display:block"><h2>Clear all data?</h2><p>This removes weights, steps, exercises, meals, plans and your profile from this device. Your API key is kept. It can't be undone.</p><div class="row"><button class="alt" value="x">Keep data</button><button id="yes" value="y">Clear data</button></div></form></dialog>
 <div id="toast" role="status" aria-live="polite"></div>
 <script>
@@ -130,7 +131,7 @@ const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4)
 const KEY='fitness.v2',AK='fitness.apikey';
 let S={weights:[],steps:{},ex:[],meals:[],plan:null,prof:{},theme:''};
 try{Object.assign(S,JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){}
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('Could not save. Storage may be full or blocked.',1)}};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('Could not save. Storage may be full or blocked.',1)}push()};
 let tt;function toast(m,err){const t=$('#toast');t.textContent=m;t.className='on'+(err?' err':'');clearTimeout(tt);tt=setTimeout(()=>t.className='',3200)}
 const kcalOn=d=>S.meals.filter(m=>m.d===d).reduce((a,m)=>a+m.kcal,0);
 const fmt=n=>Math.round(n).toLocaleString();
@@ -161,13 +162,29 @@ function render(){
  $('#theme').value=S.theme||'';document.documentElement.dataset.theme=S.theme||'';if(!S.theme)document.documentElement.removeAttribute('data-theme');
 }
 
-const API='https://YOUR-WORKER.YOUR-SUBDOMAIN.workers.dev';
-const token=()=>localStorage.getItem('fitness.token');
-function gate(show){$('#login').hidden=!show;if(show)$('#pw').focus()}
-async function ai(parts){if(!token()){gate(true);throw 0}
- let r;try{r=await fetch(API+'/ai',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token()},body:JSON.stringify({parts})})}catch(e){toast('Could not reach the server. Check your connection.',1);throw 0}
- if(r.status===401){localStorage.removeItem('fitness.token');gate(true);toast('Session expired. Sign in again.',1);throw 0}
- if(!r.ok){toast(r.status===429?'Rate limit reached. Wait a minute and try again.':'The AI request failed. Try again.',1);throw 0}
+const SB_URL='https://waymdvofgblceplaxwmp.supabase.co',SB_KEY='sb_publishable_nNPSJDg8OkWuh88DLvbFjg_rSzvDjl0';
+const sb=supabase.createClient(SB_URL,SB_KEY);
+let user=null,mode='in',pushT;
+const EMPTY=()=>({weights:[],steps:{},ex:[],meals:[],plan:null,prof:{},theme:''});
+const hasData=o=>!!o&&!!(o.weights?.length||o.ex?.length||o.meals?.length||o.plan||Object.keys(o.steps||{}).length||Object.keys(o.prof||{}).length);
+function gate(show){$('#login').hidden=!show;if(show)$('#em').focus()}
+function push(){clearTimeout(pushT);pushT=setTimeout(pushNow,800)}
+async function pushNow(){if(!user)return true;const{error}=await sb.from('user_data').upsert({user_id:user.id,data:S,updated_at:new Date().toISOString()});if(error){toast('Could not sync. Your data is saved on this device.',1);return false}return true}
+async function enter(u){user=u;gate(false);$('#who').textContent='Signed in as '+u.email+'.';
+ const owner=localStorage.getItem('fitness.owner');
+ const{data,error}=await sb.from('user_data').select('data').eq('user_id',u.id).maybeSingle();
+ if(error){toast('Could not load your data. Showing this device\'s copy.',1);if(owner&&owner!==u.id)S=EMPTY()}
+ else{const remote=data&&data.data;
+  if(hasData(remote))S=Object.assign(EMPTY(),remote);else if(owner&&owner!==u.id)S=EMPTY();
+  try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
+  localStorage.setItem('fitness.owner',u.id);
+  if(!hasData(remote))await pushNow()}
+ sb.from('profiles').update({last_seen_at:new Date().toISOString()}).eq('id',u.id).then(()=>{});
+ render()}
+async function ai(parts){const{data:{session}}=await sb.auth.getSession();if(!session){gate(true);throw 0}
+ let r;try{r=await fetch(SB_URL+'/functions/v1/ai',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.access_token,apikey:SB_KEY},body:JSON.stringify({parts})})}catch(e){toast('Could not reach the server. Check your connection.',1);throw 0}
+ if(r.status===401){await sb.auth.signOut();toast('Session expired. Sign in again.',1);throw 0}
+ if(!r.ok){toast(r.status===429?'Daily AI limit reached. Try again tomorrow.':'The AI request failed. Try again.',1);throw 0}
  const j=await r.json();try{return JSON.parse(j.candidates[0].content.parts[0].text)}catch(e){toast('The AI reply was unreadable. Try again.',1);throw 0}}
 const busy=async(btn,fn)=>{const t=btn.textContent;btn.disabled=true;btn.textContent='Working…';try{await fn()}catch(e){if(e)console.error(e)}finally{btn.disabled=false;btn.textContent=t}};
 const ctx=()=>`Profile: ${JSON.stringify(S.prof)}. Latest weight: ${[...S.weights].sort((a,b)=>a.d.localeCompare(b.d)).at(-1)?.v??'unknown'} kg.`;
@@ -178,7 +195,7 @@ $('#fProf').onsubmit=e=>{e.preventDefault();const f=e.target;S.prof={};for(const
 $('#theme').onchange=e=>{S.theme=e.target.value;save();render()};
 $('#fEx').onsubmit=e=>{e.preventDefault();const f=e.target,b=f.querySelector('button');busy(b,async()=>{
  const o={id:Date.now(),name:f.name.value.trim(),d:f.d.value,sets:+f.sets.value||0,reps:+f.reps.value||0,kg:+f.kg.value||0,min:+f.min.value||0,kcal:0};
- try{const r=await ai([{text:`Estimate calories burned for this exercise. ${ctx()} Exercise: ${JSON.stringify(o)}. Reply as JSON {"kcal":number}.`}]);o.kcal=Math.round(+r.kcal||0)}catch(x){if(!token())return}
+ try{const r=await ai([{text:`Estimate calories burned for this exercise. ${ctx()} Exercise: ${JSON.stringify(o)}. Reply as JSON {"kcal":number}.`}]);o.kcal=Math.round(+r.kcal||0)}catch(x){if(!user)return}
  S.ex.push(o);save();render();f.name.value='';toast(o.kcal?`Logged. About ${o.kcal} kcal burned.`:'Logged without a calorie estimate.')})};
 $('#fMeal').onsubmit=e=>{e.preventDefault();const f=e.target,b=f.querySelector('button'),txt=f.t.value.trim(),file=f.p.files[0];
  if(!txt&&!file){toast('Describe the meal or add a photo.',1);return}
@@ -200,15 +217,17 @@ $('#fImp').onchange=async e=>{try{const j=JSON.parse(await e.target.files[0].tex
 $('#bWipe').onclick=()=>$('#dlg').showModal();
 $('#dlg').onclose=()=>{if($('#dlg').returnValue==='y'){S={weights:[],steps:{},ex:[],meals:[],plan:null,prof:{},theme:''};save();render();toast('All data cleared.')}};
 $$('input[type=date]').forEach(i=>i.value=today());
-$('#fLogin').onsubmit=async e=>{e.preventDefault();const b=e.target.querySelector('button');b.disabled=true;$('#lerr').textContent='';
- try{const r=await fetch(API+'/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:$('#pw').value})});
-  if(r.status===401)$('#lerr').textContent='Wrong password. Try again.';
-  else if(!r.ok)throw 0;
-  else{localStorage.setItem('fitness.token',(await r.json()).token);$('#pw').value='';gate(false)}}
- catch(x){$('#lerr').textContent='Could not reach the server. Check your connection.'}
+function setMode(m){mode=m;const up=m==='up';$('#bGo').textContent=up?'Create account':'Sign in';$('#bMode').textContent=up?'I already have an account':'New here? Create an account';$('#pw').autocomplete=up?'new-password':'current-password';$('#lerr').textContent=''}
+$('#bMode').onclick=()=>setMode(mode==='in'?'up':'in');
+$('#fLogin').onsubmit=async e=>{e.preventDefault();const b=$('#bGo'),er=$('#lerr');b.disabled=true;er.textContent='';er.style.color='var(--bad)';
+ const email=$('#em').value.trim(),password=$('#pw').value;
+ try{if(mode==='in'){const{error}=await sb.auth.signInWithPassword({email,password});if(error)er.textContent=/confirm/i.test(error.message)?'Confirm your email first. Check your inbox.':'Wrong email or password.'}
+  else{const{data,error}=await sb.auth.signUp({email,password,options:{emailRedirectTo:location.origin+location.pathname}});if(error)er.textContent=error.message;else if(!data.session){er.style.color='var(--ink)';er.textContent='Account created. Check your email to confirm, then sign in.';setMode('in');er.textContent='Account created. Check your email to confirm, then sign in.'}}}
+ catch(x){er.textContent='Could not reach the server. Check your connection.'}
  b.disabled=false};
-$('#bOut').onclick=()=>{localStorage.removeItem('fitness.token');gate(true)};
-if(!token())gate(true);
+$('#bOut').onclick=async()=>{if(!(await pushNow())&&!confirm('Your latest changes could not be synced. Sign out anyway?'))return;
+ await sb.auth.signOut();S=EMPTY();localStorage.removeItem(KEY);localStorage.removeItem('fitness.owner');render()};
+sb.auth.onAuthStateChange((ev,session)=>{if(session&&session.user){if(!user||user.id!==session.user.id)setTimeout(()=>enter(session.user),0)}else{user=null;gate(true)}});
 route();render();
 </script>
 </body>
