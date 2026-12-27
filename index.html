@@ -70,6 +70,13 @@ details.ex summary b{font-weight:700}details.ex .how{padding:0 0 16px 22px}
 .shots figcaption{font-size:.75rem;color:var(--mute);margin-top:6px}.how ol{margin:6px 0;padding-left:20px}.how li{margin:4px 0}.tag{font-size:.8rem;color:var(--mute)}
 .chips{display:flex;flex-wrap:wrap;gap:12px;margin-top:14px}.chip{min-height:44px;padding:0 18px;border-radius:999px;color:var(--mute)}.chip[aria-pressed=true]{box-shadow:var(--inset-s);color:var(--accent)}
 ol.steps{margin:12px 0;padding-left:22px}ol.steps li{margin:10px 0;padding-left:4px}
+.stage{position:relative;aspect-ratio:3/4;max-width:420px;border-radius:26px;overflow:hidden;background:#0D1220;margin-top:14px;box-shadow:var(--raise-s)}
+.stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}.stage.rear video{transform:none}
+#sil{position:absolute;left:0;top:3%;width:100%;height:94%}
+#goverlay{position:absolute;left:0;right:0;bottom:14px;text-align:center;color:#fff;font-stretch:125%;font-weight:900;font-size:3rem;text-shadow:0 2px 10px rgba(0,0,0,.7)}#goverlay.off{font-size:1rem;font-weight:600;font-stretch:100%}
+.gname{font-weight:800;font-stretch:112%;margin-top:16px}
+.gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:14px;margin-top:18px}.gal figure{margin:0}.gal img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:14px;box-shadow:var(--raise-s);display:block}.gal figcaption{font-size:.8rem;color:var(--mute);margin:6px 0 2px}.gal a{font-weight:700;color:var(--accent)}
+.legend .f:before{background:#B5D77A;box-shadow:inset 0 0 0 1px #5E8A2E}.legend .s:before{background:#7FAA4C}.legend .b:before{background:#4E7F2B}.legend .h:before{background:#FF8A3D}
 #login{position:fixed;inset:0;z-index:20;background:var(--bg);display:grid;place-items:center;padding:24px;overflow:auto}#login[hidden]{display:none}
 #login form{grid-template-columns:1fr;max-width:380px;width:100%;margin:0;padding:30px 26px;border-radius:30px;box-shadow:var(--raise)}
 @media(min-width:900px){body{padding:0 0 0 224px}nav{top:16px;bottom:16px;left:16px;right:auto;width:192px;flex-direction:column;justify-content:flex-start;padding:18px 12px;border-radius:28px}
@@ -135,6 +142,12 @@ nav a{flex:none;flex-direction:row;gap:12px;padding:13px 16px;font-size:1rem}#to
 <p class="tag">Stop if anything hurts or you feel dizzy. Photos stay on your phone; this app doesn't store them.</p></section>
 <section><h2>What did you train?</h2><p class="mute">Pick the muscle groups to get extra poses that show them off.</p>
 <div class="chips" id="chips"></div><div class="row"><button type="button" class="alt" id="bAuto">Use today's workout</button></div></section>
+<section><h2>Camera guide</h2><p class="mute">The camera is on only while you're on this tab, and nothing is uploaded. Turn it on, then follow the silhouette.</p>
+<div class="stage" id="stage"><video id="vid" playsinline muted></video><svg id="sil" viewBox="0 0 120 250" preserveAspectRatio="xMidYMid meet" aria-hidden="true"></svg><div id="goverlay" class="off" aria-live="polite">Camera is off</div></div>
+<div class="legend mute" id="oriLegend"><span class="f">Facing you</span><span class="s">Side on</span><span class="b">Back to you</span><span class="h">Muscle to work</span></div>
+<p class="gname" id="gname">Tap a pose below to preview its silhouette, or start the guided shoot.</p><ol class="steps" id="gsteps"></ol>
+<div class="row"><button class="go" id="bCam" type="button">Turn on camera</button><button class="alt" id="bFlip" type="button" hidden>Switch camera</button><button class="go" id="bGuide" type="button" hidden>Start guided shoot</button><button class="alt" id="bShot" type="button" hidden>Take photo</button></div>
+<div id="gallery"></div></section>
 <section><h2>Your pose sequence</h2><p class="mute">Shoot these in order. Tap a pose for the steps.</p><div id="poseList"></div></section>
 <section><h2>Self-timer</h2><p class="mute">Start it, step back, and take your pose. Your phone buzzes at the end.</p>
 <form id="fTimer" onsubmit="return false"><label>Seconds<select id="tsec"><option>5<option selected>10<option>15<option>20</select></label><button type="button" class="go" id="bTimer">Start timer</button></form>
@@ -171,7 +184,7 @@ const fmt=n=>Math.round(n).toLocaleString();
 
 function route(){const v=(location.hash.slice(1)||'dashboard');const k=['dashboard','exercise','meals','plan','pose','profile'].includes(v)?v:'dashboard';
 $$('.view').forEach(e=>e.classList.toggle('on',e.id==='v-'+k));$$('nav a').forEach(a=>a.toggleAttribute('aria-current',a.dataset.v===k)||0);
-$$('nav a').forEach(a=>a.dataset.v===k?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));if(k==='pose')renderPose();window.scrollTo(0,0)}
+$$('nav a').forEach(a=>a.dataset.v===k?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));if(k==='pose')renderPose();else camOff();window.scrollTo(0,0)}
 addEventListener('hashchange',route);
 
 function render(){
@@ -288,16 +301,95 @@ const POSES=[
 {n:'Quad stance',m:['legs'],st:['Stand with one foot forward and slightly turned out.','Put your hands on your hips.','Press into the floor and tense your front thigh.'],cam:'Full body, front on, camera a little lower.'}];
 let sel=null,tmr=null;
 function todayMuscles(){const names=S.ex.filter(e=>e.d===today()).map(e=>e.name).concat(lastSession?(lastSession.items||[]).map(i=>typeof i==='string'?i:i.name):[]);const o=new Set();for(const n of names)for(const k in MUS)if(MUS[k].test(String(n||'')+' '))o.add(k);return o}
-function poseRow(p){return `<details class="ex"><summary><b>${esc(p.n)}</b><span class="mute">${p.m.length?esc(p.m.join(', ')):'Progress shot'}</span></summary><div class="how"><ol>${p.st.map(t=>`<li>${esc(t)}</li>`).join('')}</ol><p class="tag">Camera: ${esc(p.cam)}</p></div></details>`}
+function poseRow(p){return `<details class="ex" data-p="${esc(p.n)}"><summary><b>${esc(p.n)}</b><span class="mute">${p.m.length?esc(p.m.join(', ')):'Progress shot'}</span></summary><div class="how"><ol>${p.st.map(t=>`<li>${esc(t)}</li>`).join('')}</ol><p class="tag">Camera: ${esc(p.cam)}</p></div></details>`}
 function renderPose(){if(sel===null)sel=todayMuscles();
  $('#chips').innerHTML=Object.keys(MUS).map(k=>`<button type="button" class="chip" data-mu="${k}" aria-pressed="${sel.has(k)}">${k[0].toUpperCase()+k.slice(1)}</button>`).join('');
  const extra=POSES.filter(p=>!p.base&&p.m.some(m=>sel.has(m)));
- $('#poseList').innerHTML=POSES.filter(p=>p.base).map(poseRow).join('')+(extra.length?extra.map(poseRow).join(''):'<p class="empty">Pick the muscles you trained above to add poses that show them.</p>')}
+ $('#poseList').innerHTML=POSES.filter(p=>p.base).map(poseRow).join('')+(extra.length?extra.map(poseRow).join(''):'<p class="empty">Pick the muscles you trained above to add poses that show them.</p>');$('#sil').innerHTML=silSVG(sil)}
 $('#chips').onclick=e=>{const b=e.target.closest('[data-mu]');if(!b)return;sel.has(b.dataset.mu)?sel.delete(b.dataset.mu):sel.add(b.dataset.mu);renderPose()};
 $('#bAuto').onclick=()=>{sel=todayMuscles();renderPose();toast(sel.size?'Picked from today\'s workout.':'No exercises logged today. Pick the muscles yourself.')};
 $('#bTimer').onclick=()=>{const b=$('#bTimer');if(tmr){clearInterval(tmr);tmr=null;$('#pt').textContent='';b.textContent='Start timer';return}
  let n=+$('#tsec').value;$('#pt').textContent=n;b.textContent='Cancel';
  tmr=setInterval(()=>{n--;if(n>0){$('#pt').textContent=n;if(n<=3&&navigator.vibrate)navigator.vibrate(60)}else{clearInterval(tmr);tmr=null;$('#pt').textContent='Hold the pose';b.textContent='Start timer';if(navigator.vibrate)navigator.vibrate([200,100,200]);toast('Photo time. Hold the pose.')}},1000)};
+const GEO={
+'Front relaxed':[60,26,40,52,80,52,48,118,72,118,32,86,30,118,88,86,90,118,46,170,44,226,74,170,76,226],
+'Side relaxed':[60,26,54,52,66,52,54,118,66,118,58,86,60,118,62,86,64,118,56,170,58,226,64,170,74,226],
+'Back relaxed':[60,26,40,52,80,52,48,118,72,118,32,86,30,118,88,86,90,118,46,170,44,226,74,170,76,226],
+'Front double biceps':[60,26,40,52,80,52,48,118,72,118,12,50,18,14,108,50,102,14,44,170,40,226,76,170,80,226],
+'Lat spread':[60,26,36,52,84,52,50,118,70,118,18,84,46,106,102,84,74,106,46,170,44,226,74,170,76,226],
+'Side chest':[60,26,52,52,68,52,54,118,66,118,76,70,70,96,82,74,72,98,56,168,50,226,70,172,80,226],
+'Back double biceps':[60,26,40,52,80,52,48,118,72,118,12,50,18,14,108,50,102,14,44,170,38,226,76,166,84,214],
+'Side triceps':[60,26,54,52,66,52,54,118,66,118,40,84,34,112,52,86,58,100,56,170,52,226,66,170,76,226],
+'Abs and thighs':[60,26,40,52,80,52,48,118,72,118,20,34,46,22,100,34,74,22,46,170,44,226,80,170,90,226],
+'Quad stance':[60,26,40,52,80,52,48,118,72,118,24,88,46,118,96,88,74,118,40,170,30,226,76,170,78,226]};
+let sil=GEO['Front relaxed'].slice(),animId=0,cam=null,facing='user',G=null,shots=[];
+const ORI={'Front relaxed':'f','Side relaxed':'s','Back relaxed':'b','Front double biceps':'f','Lat spread':'f','Side chest':'s','Back double biceps':'b','Side triceps':'s','Abs and thighs':'f','Quad stance':'f'};
+const SHADE={f:{out:'#EAF6E4',head:'#CFE5A0',torso:'#B5D77A',arm:'#A3CA68',leg:'#94BD5A',det:'#5E8A2E'},
+ s:{out:'#EAF6E4',head:'#8FB85C',torso:'#7FAA4C',arm:'#729D42',leg:'#6A9640',det:'#D3EBAE'},
+ b:{out:'#EAF6E4',head:'#3F6A22',torso:'#4E7F2B',arm:'#477528',leg:'#43702A',det:'#B3D985'}};
+const HLC='#FF8A3D';
+let curOri='f',curHL=new Set();
+const lerp=(p,q,t)=>[p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t];
+function tap(p,q,w0,w1,g){const dx=q[0]-p[0],dy=q[1]-p[1],L=Math.hypot(dx,dy)||1,nx=-dy/L,ny=dx/L,a=w0/2+g,b=w1/2+g;
+ return `<polygon points="${p[0]+nx*a},${p[1]+ny*a} ${q[0]+nx*b},${q[1]+ny*b} ${q[0]-nx*b},${q[1]-ny*b} ${p[0]-nx*a},${p[1]-ny*a}"/><circle cx="${p[0]}" cy="${p[1]}" r="${a}"/><circle cx="${q[0]}" cy="${q[1]}" r="${b}"/>`}
+function silSVG(a){const C=SHADE[curOri],P=i=>[a[i],a[i+1]],hd=P(0),sL=P(2),sR=P(4),hL=P(6),hR=P(8),eL=P(10),nL=P(12),eR=P(14),nR=P(16),kL=P(18),fL=P(20),kR=P(22),fR=P(24);
+ const cx=(sL[0]+sR[0])/2,sy=(sL[1]+sR[1])/2,W=Math.abs(sR[0]-sL[0]),side=curOri==='s',inf=side?12:5,sh=side?0:5;
+ const wL=lerp(sL,hL,.72),wR=lerp(sR,hR,.72);wL[0]+=sh;wR[0]-=sh;
+ const pg=pts=>`<polygon points="${pts.map(q=>q.join(',')).join(' ')}"/>`;
+ const tors=g=>`<polygon points="${[sL,sR,wR,hR,hL,wL].map(q=>q.join(',')).join(' ')}" stroke-width="${inf+g*2}" stroke-linejoin="round"/>`;
+ const circ=(p,r)=>`<circle cx="${p[0]}" cy="${p[1]}" r="${r}"/>`;
+ const upper=(s,e,g)=>{const m=lerp(s,e,.45);return tap(s,m,15,19,g)+tap(m,e,19,13,g)};
+ const arm=(s,e,h,g)=>upper(s,e,g)+tap(e,h,13,8,g)+circ(h,6.5+g);
+ const thigh=(h,k,g)=>{const m=lerp(h,k,.4);return tap(h,m,21,24,g)+tap(m,k,24,17,g)};
+ const calf=(k,f,g)=>{const c=lerp(k,f,.3);return tap(k,c,18,19,g)+tap(c,f,19,11,g)};
+ const leg=(h,k,f,g)=>thigh(h,k,g)+calf(k,f,g);
+ const neck=g=>tap([hd[0],hd[1]+10],[cx,sy],10,14,g);
+ const head=g=>`<ellipse cx="${hd[0]}" cy="${hd[1]}" rx="${12+g}" ry="${14+g}"/>`;
+ const delts=g=>circ(sL,11+g)+circ(sR,11+g);
+ const G=(c,x)=>`<g fill="${c}" stroke="${c}" stroke-width="0">${x}</g>`;
+ const abs=()=>[0,1,2].map(i=>`<rect x="${cx-8.5}" y="${sy+26+i*11}" width="7" height="8" rx="2"/><rect x="${cx+1.5}" y="${sy+26+i*11}" width="7" height="8" rx="2"/>`).join('');
+ const outline=G(C.out,leg(hL,kL,fL,3.5)+leg(hR,kR,fR,3.5)+tors(3.5)+neck(3.5)+arm(sL,eL,nL,3.5)+arm(sR,eR,nR,3.5)+delts(3.5)+head(3.5));
+ const body=G(C.leg,leg(hL,kL,fL,0)+leg(hR,kR,fR,0))+G(C.torso,tors(0))+G(C.head,neck(0)+head(0))+G(C.arm,arm(sL,eL,nL,0)+arm(sR,eR,nR,0)+delts(0));
+ const d=C.det,H=curHL;let det='';
+ if(curOri==='f'){det=`<line x1="${cx}" y1="${sy+6}" x2="${cx}" y2="${sy+24}" stroke="${d}" stroke-width="1.5"/><circle cx="${hd[0]-4.5}" cy="${hd[1]-2}" r="1.7" fill="${d}"/><circle cx="${hd[0]+4.5}" cy="${hd[1]-2}" r="1.7" fill="${d}"/>`+(H.has('core')?'':`<g fill="${d}" opacity=".45">${abs()}</g>`)+(H.has('chest')?'':`<g fill="${d}" opacity=".25"><ellipse cx="${cx-W*.22}" cy="${sy+13}" rx="${W*.22}" ry="11"/><ellipse cx="${cx+W*.22}" cy="${sy+13}" rx="${W*.22}" ry="11"/></g>`)}
+ else if(curOri==='b'){det=`<line x1="${cx}" y1="${sy+2}" x2="${cx}" y2="${wL[1]}" stroke="${d}" stroke-width="1.8"/><ellipse cx="${cx-9}" cy="${sy+17}" rx="6" ry="9" fill="${d}" opacity=".5"/><ellipse cx="${cx+9}" cy="${sy+17}" rx="6" ry="9" fill="${d}" opacity=".5"/>`}
+ else{det=`<polygon points="${hd[0]+12},${hd[1]-1} ${hd[0]+19},${hd[1]+3} ${hd[0]+12},${hd[1]+6}" fill="${d}"/><circle cx="${hd[0]+6}" cy="${hd[1]-2}" r="1.7" fill="${d}"/><line x1="${sR[0]+3}" y1="${sR[1]+5}" x2="${hR[0]+3}" y2="${hR[1]-5}" stroke="${d}" stroke-width="2.2" stroke-linecap="round"/>`}
+ const hl=[];
+ if(H.has('shoulders'))hl.push(delts(-1));
+ if(H.has('arms'))hl.push(upper(sL,eL,-1)+upper(sR,eR,-1));
+ if(H.has('legs')){hl.push(thigh(hL,kL,-1)+thigh(hR,kR,-1));if(curOri==='b')hl.push(calf(kL,fL,-1)+calf(kR,fR,-1))}
+ if(H.has('chest')&&!(curOri==='b'))hl.push(side?`<ellipse cx="${cx+4}" cy="${sy+12}" rx="6" ry="10"/>`:`<ellipse cx="${cx-W*.22}" cy="${sy+13}" rx="${W*.22}" ry="11"/><ellipse cx="${cx+W*.22}" cy="${sy+13}" rx="${W*.22}" ry="11"/>`);
+ if(H.has('back')){if(curOri==='b')hl.push(pg([[sL[0]+5,sy+8],[cx-2,sy+16],[cx-2,wL[1]],wL])+pg([[sR[0]-5,sy+8],[cx+2,sy+16],[cx+2,wR[1]],wR])+pg([[hd[0],hd[1]+13],[sL[0]+4,sy-1],[cx,sy+24],[sR[0]-4,sy-1]]));
+  else if(side)hl.push(`<ellipse cx="${cx-4}" cy="${sy+16}" rx="5" ry="12"/>`);
+  else{const e0=lerp(sL,wL,.2),e1=lerp(sR,wR,.2);hl.push(pg([e0,[e0[0]+8,e0[1]],[wL[0]+8,wL[1]],wL])+pg([e1,[e1[0]-8,e1[1]],[wR[0]-8,wR[1]],wR]))}}
+ if(H.has('core'))hl.push(curOri==='b'?`<rect x="${cx-9}" y="${wL[1]-12}" width="18" height="12" rx="4"/>`:side?`<ellipse cx="${cx+3}" cy="${sy+36}" rx="5" ry="14"/>`:abs());
+ return `<g opacity=".78" stroke-linecap="round" stroke-linejoin="round">${outline}${body}${det}</g><g fill="${HLC}" stroke-width="0" opacity=".9">${hl.join('')}</g>`}
+function animTo(t){const from=sil.slice(),t0=performance.now(),id=++animId,dur=matchMedia('(prefers-reduced-motion: reduce)').matches?0:800;
+ (function f(now){if(id!==animId)return;const k=dur?Math.min((now-t0)/dur,1):1,e=k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2;sil=from.map((v,i)=>v+(t[i]-v)*e);$('#sil').innerHTML=silSVG(sil);if(k<1)requestAnimationFrame(f)})(t0)}
+function showPose(p,label){const o=ORI[p.n]||'f';curOri=o;curHL=new Set(p.m||[]);$('#gname').textContent=(label||p.n)+' ('+({f:'facing the camera',s:'side on',b:'back to the camera'}[o])+')'+(p.m&&p.m.length?'. Lit up: '+p.m.join(', '):'');$('#gsteps').innerHTML=p.st.map(t=>`<li>${esc(t)}</li>`).join('');animTo(GEO[p.n]||GEO['Front relaxed'])}
+const guideList=()=>POSES.filter(p=>p.base||p.m.some(m=>sel&&sel.has(m)));
+function camUI(){const on=!!cam;$('#bCam').textContent=on?'Turn off camera':'Turn on camera';['bFlip','bGuide','bShot'].forEach(id=>$('#'+id).hidden=!on);$('#stage').classList.toggle('rear',facing!=='user');const g=$('#goverlay');if(!G){g.textContent=on?'':'Camera is off';g.className=on?'':'off'}}
+async function camOn(){if(!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)){toast('This browser can\'t open the camera.',1);return}
+ try{cam=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:1280},height:{ideal:1920}},audio:false})}
+ catch(e){cam=null;toast(e&&e.name==='NotAllowedError'?'Camera access was blocked. Allow it in your browser\'s site settings, then try again.':'Could not open the camera.',1);camUI();return}
+ const v=$('#vid');v.srcObject=cam;try{await v.play()}catch(e){}camUI()}
+function camOff(){guideStop();if(cam){cam.getTracks().forEach(t=>t.stop());cam=null}const v=$('#vid');if(v)v.srcObject=null;camUI()}
+function guideStop(done){if(G){clearInterval(G.t);G=null}$('#bGuide').textContent='Start guided shoot';const g=$('#goverlay');g.textContent=cam?'':'Camera is off';g.className=cam?'':'off';if(done)toast('Guide finished. Save your photos below.')}
+function guideStart(){if(G){guideStop();return}if(!cam)return;const list=guideList();G={list,i:0,ph:'ready',left:8};const g=$('#goverlay');g.className='';showPose(list[0],`Pose 1 of ${list.length}: ${list[0].n}`);g.textContent=8;$('#bGuide').textContent='Stop guide';
+ G.t=setInterval(()=>{G.left--;if(G.left>0){g.textContent=G.ph==='hold'?'Hold '+G.left:G.left;if(G.left<=3&&navigator.vibrate)navigator.vibrate(60);return}
+  if(G.ph==='ready'){G.ph='hold';G.left=4;g.textContent='Hold 4';if(navigator.vibrate)navigator.vibrate(150)}
+  else{snap(G.list[G.i].n);G.i++;if(G.i>=G.list.length){guideStop(true);return}G.ph='ready';G.left=8;const q=G.list[G.i];showPose(q,`Pose ${G.i+1} of ${G.list.length}: ${q.n}`);g.textContent=8}},1000)}
+function snap(name){const v=$('#vid');if(!cam||!v.videoWidth){toast('The camera isn\'t ready yet.',1);return}
+ const c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;c.getContext('2d').drawImage(v,0,0);
+ c.toBlob(b=>{if(!b)return;shots.push({n:name||'Photo',u:URL.createObjectURL(b)});drawGallery();toast('Photo taken: '+(name||'Photo'))},'image/jpeg',.92)}
+function drawGallery(){$('#gallery').innerHTML=shots.length?`<div class="gal">${shots.map((x,i)=>`<figure><img src="${x.u}" alt="${esc(x.n)}"><figcaption>${esc(x.n)}</figcaption><a download="pose-${i+1}.jpg" href="${x.u}">Save</a></figure>`).join('')}</div><div class="row"><button class="alt" id="bClr" type="button">Clear photos</button></div><p class="tag">These photos exist only on this page. Save the ones you want before you close it.</p>`:''}
+$('#bCam').onclick=()=>cam?camOff():camOn();
+$('#bFlip').onclick=async()=>{facing=facing==='user'?'environment':'user';camOff();await camOn()};
+$('#bGuide').onclick=guideStart;
+$('#bShot').onclick=()=>snap(G?G.list[G.i].n:'Photo');
+$('#gallery').onclick=e=>{if(e.target.id==='bClr'){shots.forEach(x=>URL.revokeObjectURL(x.u));shots=[];drawGallery()}};
+$('#poseList').addEventListener('click',e=>{const sm=e.target.closest('summary');if(!sm||G)return;const p=POSES.find(x=>x.n===sm.parentElement.dataset.p);if(p)showPose(p)});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)camOff()});addEventListener('pagehide',camOff);
 $('#fPlan').onsubmit=e=>{e.preventDefault();const f=e.target;busy(f.querySelector('button'),async()=>{
  const r=await ai([{text:`Build a weekly workout plan. Goal: ${f.goal.value}. Experience: ${f.exp.value}. Days per week: ${f.days.value}. Equipment: ${f.eq.value}. Notes: ${f.notes.value}. ${ctx()} Reply as JSON array of {"day":string,"focus":string,"items":[{"name":"standard English exercise name only","detail":"sets x reps"}]}, including rest days with empty items.`}]);
  const arr=Array.isArray(r)?r:(r&&(r.plan||r.days||r.week||Object.values(r).find(Array.isArray)));
