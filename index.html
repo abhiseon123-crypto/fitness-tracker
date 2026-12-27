@@ -14,7 +14,7 @@
 :root{--bg:#E4E9F0;--panel:#E4E9F0;--hi:#F2F5FA;--lo:#B7C0CF;--ink:#1B2540;--mute:#55607A;--line:#B7C0CF;--accent:#2442F5;--on:#F2F5FA;--signal:#FFC83D;--bad:#C2261F;color-scheme:light}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#1D2233;--panel:#1D2233;--hi:#2A3250;--lo:#10131C;--ink:#E8EDF7;--mute:#9DA9C4;--line:#10131C;--accent:#8EA2FF;--on:#10131C;--bad:#FF8A80;color-scheme:dark}}
 :root[data-theme=dark]{--bg:#1D2233;--panel:#1D2233;--hi:#2A3250;--lo:#10131C;--ink:#E8EDF7;--mute:#9DA9C4;--line:#10131C;--accent:#8EA2FF;--on:#10131C;--bad:#FF8A80;color-scheme:dark}
-:root{--raise:9px 9px 20px var(--lo),-9px -9px 20px var(--hi);--raise-s:5px 5px 11px var(--lo),-5px -5px 11px var(--hi);--inset:inset 6px 6px 12px var(--lo),inset -6px -6px 12px var(--hi);--inset-s:inset 3px 3px 7px var(--lo),inset -3px -3px 7px var(--hi)}
+:root{--raise:0 1px 2px rgba(27,37,64,.06),0 8px 24px rgba(27,37,64,.08);--raise-s:0 1px 2px rgba(27,37,64,.05),0 4px 12px rgba(27,37,64,.07);--inset:inset 0 1px 2px rgba(27,37,64,.06);--inset-s:inset 0 1px 1px rgba(27,37,64,.05);--border:1px solid rgba(27,37,64,.08)}
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.5 Archivo,system-ui,sans-serif}
 body{padding:env(safe-area-inset-top) 0 calc(96px + env(safe-area-inset-bottom))}
@@ -27,8 +27,8 @@ nav a svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;
 nav a[aria-current=page]{color:var(--accent);box-shadow:var(--inset-s)}
 main{max-width:760px;margin:0 auto;padding:32px 24px}
 .view{display:none}.view.on{display:block}
-section{background:var(--bg);border-radius:24px;box-shadow:var(--raise);padding:24px;margin:48px 0 0}
-.hero{background:var(--bg);border-radius:32px;box-shadow:var(--raise);padding:24px;margin:0 0 8px}
+section{background:var(--panel);border-radius:16px;border:var(--border);box-shadow:var(--raise);padding:24px;margin:48px 0 0}
+.hero{background:var(--panel);border-radius:16px;border:var(--border);box-shadow:var(--raise);padding:24px;margin:0 0 8px}
 .big{font-stretch:125%;font-weight:900;font-size:clamp(3.2rem,16vw,6rem);line-height:.95;letter-spacing:-.03em;font-variant-numeric:tabular-nums;text-shadow:1px 1px 1px var(--hi)}
 .big small{font-size:.28em;font-weight:700;letter-spacing:0;color:var(--mute);margin-left:.3em;text-shadow:none}
 .strip{display:flex;align-items:flex-end;gap:8px;height:160px;margin-top:24px;position:relative;padding:0 8px;border-radius:16px;box-shadow:var(--inset);overflow:hidden}
@@ -81,7 +81,16 @@ ol.steps{margin:16px 0;padding-left:24px}ol.steps li{margin:8px 0;padding-left:8
 #login form{grid-template-columns:1fr;max-width:384px;width:100%;margin:0;padding:32px 24px;border-radius:32px;box-shadow:var(--raise)}
 @media(min-width:900px){body{padding:0 0 0 224px}nav{top:16px;bottom:16px;left:16px;right:auto;width:192px;flex-direction:column;justify-content:flex-start;padding:16px 8px;border-radius:32px}
 nav a{flex:none;flex-direction:row;gap:8px;padding:16px;font-size:1rem}#toast{bottom:24px}}
-@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+.reveal{opacity:0;transform:translateY(8px);animation:reveal .6s cubic-bezier(0.16,1,0.3,1) forwards}
+.reveal:nth-child(2){animation-delay:70ms}
+.reveal:nth-child(3){animation-delay:140ms}
+.reveal:nth-child(4){animation-delay:210ms}
+.reveal:nth-child(5){animation-delay:280ms}
+@keyframes reveal{to{opacity:1;transform:none}}
+section,button,.hero,.chip{transition:transform 160ms cubic-bezier(0.16,1,0.3,1),box-shadow 160ms cubic-bezier(0.16,1,0.3,1)}
+section:hover,.hero:hover{transform:translateY(-2px);box-shadow:0 2px 4px rgba(27,37,64,.08),0 12px 32px rgba(27,37,64,.1)}
+button:active{transform:scale(.98);transition-duration:80ms}
 @media(forced-colors:active){section,.hero,input,select,textarea,button,nav,.sess,dialog,.strip,.bar{border:1px solid CanvasText}}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
