@@ -239,7 +239,7 @@ async function enter(u){user=u;gate(false);$('#who').textContent='Signed in as '
 async function ai(parts){const{data:{session}}=await sb.auth.getSession();if(!session){gate(true);throw 0}
  let r;try{r=await fetch(SB_URL+'/functions/v1/ai',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.access_token,apikey:SB_KEY},body:JSON.stringify({parts})})}catch(e){toast('Could not reach the server. Check your connection.',1);throw 0}
  if(r.status===401){await sb.auth.signOut();toast('Session expired. Sign in again.',1);throw 0}
- if(!r.ok){toast(r.status===429?'Daily AI limit reached. Try again tomorrow.':'The AI request failed. Try again.',1);throw 0}
+ if(!r.ok){let detail='';try{const t=await r.text();detail=t.slice(0,200)}catch(e){}console.error('AI HTTP',r.status,detail);toast(r.status===429?'Daily AI limit reached. Try again tomorrow.':`AI request failed (${r.status}). ${detail||'Try again.'}`,1);throw 0}
  function readAI(j){const c=j&&j.candidates&&j.candidates[0];
  const txt=((c&&c.content&&c.content.parts)||[]).filter(p=>!p.thought&&typeof p.text==='string').map(p=>p.text).join('').trim();
  if(!txt){console.error('AI reply',j);throw new Error((c&&c.finishReason)||(j&&j.promptFeedback?'blocked':'empty '+JSON.stringify(j).slice(0,110)))}
