@@ -72,7 +72,8 @@ details.ex summary b{font-weight:700}details.ex .how{padding:0 0 16px 22px}
 ol.steps{margin:12px 0;padding-left:22px}ol.steps li{margin:10px 0;padding-left:4px}
 .stage{position:relative;aspect-ratio:3/4;max-width:420px;border-radius:26px;overflow:hidden;background:#0D1220;margin-top:14px;box-shadow:var(--raise-s)}
 .stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}.stage.rear video{transform:none}
-#sil{position:absolute;left:0;top:17%;width:100%;height:70%}
+.ref{position:absolute;right:12px;top:calc(128px + env(safe-area-inset-top));width:30%;max-width:150px;aspect-ratio:12/25;padding:0;min-height:0;border-radius:16px;border:2px solid rgba(255,255,255,.65);background:#0D1220;overflow:hidden;box-shadow:0 6px 18px rgba(0,0,0,.45)}.ref.big{width:62%;max-width:300px}
+.refwrap{display:block;background:#0D1220;border-radius:16px;overflow:hidden;aspect-ratio:12/25;width:150px;max-width:100%;margin:6px 0 12px}.refwrap img,.refwrap svg{width:100%;height:100%;object-fit:cover;display:block}.ref .refwrap{width:100%;height:100%;margin:0;border-radius:0}
 #goverlay{position:absolute;left:0;right:0;top:44%;text-align:center;color:#fff;font-stretch:125%;font-weight:900;font-size:4.5rem;text-shadow:0 2px 12px rgba(0,0,0,.75);pointer-events:none}#goverlay.off{top:auto;bottom:90px;font-size:1rem;font-weight:600;font-stretch:100%}
 .gname{font-weight:800;font-stretch:112%;margin-top:16px}
 .gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:14px;margin-top:18px}.gal figure{margin:0}.gal img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:14px;box-shadow:var(--raise-s);display:block}.gal figcaption{font-size:.8rem;color:var(--mute);margin:6px 0 2px}.gal a{font-weight:700;color:var(--accent)}
@@ -149,9 +150,9 @@ nav a{flex:none;flex-direction:row;gap:12px;padding:13px 16px;font-size:1rem}#to
 <p class="tag">Stop if anything hurts or you feel dizzy. Photos stay on your phone; this app doesn't store them.</p></section>
 <section><h2>What did you train?</h2><p class="mute">Pick the muscle groups to get extra poses that show them off.</p>
 <div class="chips" id="chips"></div><div class="row"><button type="button" class="alt" id="bAuto">Use today's workout</button></div></section>
-<section><h2>Camera guide</h2><p class="mute">The camera is on only while you're on this tab, and nothing is uploaded. It opens full screen, so follow the silhouette.</p>
-<div class="stage" id="stage"><video id="vid" playsinline muted></video><svg id="sil" viewBox="0 0 120 250" preserveAspectRatio="xMidYMid meet" aria-hidden="true"></svg>
-<div class="cap"><p class="gname" id="gname">Tap a pose below to preview its silhouette, or start the guided shoot.</p><ol class="steps" id="gsteps"></ol></div>
+<section><h2>Camera guide</h2><p class="mute">The camera is on only while you're on this tab, and nothing is uploaded. It opens full screen, with the pose reference picture in the corner. Tap the picture to enlarge it.</p>
+<div class="stage" id="stage"><video id="vid" playsinline muted></video><div class="cap"><p class="gname" id="gname">Tap a pose below to preview its silhouette, or start the guided shoot.</p><ol class="steps" id="gsteps"></ol></div>
+<button type="button" class="ref" id="refbox" hidden></button>
 <div id="sflash" class="sflash" role="status"></div><div id="goverlay" class="off" aria-live="polite">Camera is off</div>
 <div class="ctrl" id="ctrl"><button class="go" id="bGuide" type="button" hidden>Start guided shoot</button><button type="button" id="bShot" hidden>Take photo</button><button type="button" id="bFlip" hidden>Switch camera</button><button type="button" id="bFull" hidden>Full screen</button><button type="button" id="bOff" hidden>Turn off camera</button></div></div>
 <div class="legend mute" id="oriLegend"><span class="f">Facing you</span><span class="s">Side on</span><span class="b">Back to you</span><span class="h">Muscle to work</span></div>
@@ -239,7 +240,7 @@ async function enter(u){user=u;gate(false);$('#who').textContent='Signed in as '
 async function ai(parts){const{data:{session}}=await sb.auth.getSession();if(!session){gate(true);throw 0}
  let r;try{r=await fetch(SB_URL+'/functions/v1/ai',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.access_token,apikey:SB_KEY},body:JSON.stringify({parts})})}catch(e){toast('Could not reach the server. Check your connection.',1);throw 0}
  if(r.status===401){await sb.auth.signOut();toast('Session expired. Sign in again.',1);throw 0}
- if(!r.ok){let detail='';try{const t=await r.text();detail=t.slice(0,200)}catch(e){}console.error('AI HTTP',r.status,detail);toast(r.status===429?'Daily AI limit reached. Try again tomorrow.':`AI request failed (${r.status}). ${detail||'Try again.'}`,1);throw 0}
+ if(!r.ok){toast(r.status===429?'Daily AI limit reached. Try again tomorrow.':'The AI request failed. Try again.',1);throw 0}
  function readAI(j){const c=j&&j.candidates&&j.candidates[0];
  const txt=((c&&c.content&&c.content.parts)||[]).filter(p=>!p.thought&&typeof p.text==='string').map(p=>p.text).join('').trim();
  if(!txt){console.error('AI reply',j);throw new Error((c&&c.finishReason)||(j&&j.promptFeedback?'blocked':'empty '+JSON.stringify(j).slice(0,110)))}
@@ -310,11 +311,11 @@ const POSES=[
 {n:'Quad stance',m:['legs'],st:['Stand with one foot forward and slightly turned out.','Put your hands on your hips.','Press into the floor and tense your front thigh.'],cam:'Full body, front on, camera a little lower.'}];
 let sel=null,tmr=null;
 function todayMuscles(){const names=S.ex.filter(e=>e.d===today()).map(e=>e.name).concat(lastSession?(lastSession.items||[]).map(i=>typeof i==='string'?i:i.name):[]);const o=new Set();for(const n of names)for(const k in MUS)if(MUS[k].test(String(n||'')+' '))o.add(k);return o}
-function poseRow(p){return `<details class="ex" data-p="${esc(p.n)}"><summary><b>${esc(p.n)}</b><span class="mute">${p.m.length?esc(p.m.join(', ')):'Progress shot'}</span></summary><div class="how"><ol>${p.st.map(t=>`<li>${esc(t)}</li>`).join('')}</ol><p class="tag">Camera: ${esc(p.cam)}</p></div></details>`}
+function poseRow(p){return `<details class="ex" data-p="${esc(p.n)}"><summary><b>${esc(p.n)}</b><span class="mute">${p.m.length?esc(p.m.join(', ')):'Progress shot'}</span></summary><div class="how">${refImg(p)}<ol>${p.st.map(t=>`<li>${esc(t)}</li>`).join('')}</ol><p class="tag">Camera: ${esc(p.cam)}</p></div></details>`}
 function renderPose(){if(sel===null)sel=todayMuscles();
  $('#chips').innerHTML=Object.keys(MUS).map(k=>`<button type="button" class="chip" data-mu="${k}" aria-pressed="${sel.has(k)}">${k[0].toUpperCase()+k.slice(1)}</button>`).join('');
  const list=guideList();
- $('#poseList').innerHTML=list.length?list.map(poseRow).join(''):'<p class="empty">Pick the muscles you trained above to see poses that show them.</p>';$('#sil').innerHTML=silSVG(sil)}
+ $('#poseList').innerHTML=list.length?list.map(poseRow).join(''):'<p class="empty">Pick the muscles you trained above to see poses that show them.</p>'}
 $('#chips').onclick=e=>{const b=e.target.closest('[data-mu]');if(!b)return;sel.has(b.dataset.mu)?sel.delete(b.dataset.mu):sel.add(b.dataset.mu);renderPose()};
 $('#bAuto').onclick=()=>{sel=todayMuscles();renderPose();toast(sel.size?'Picked from today\'s workout.':'No exercises logged today. Pick the muscles yourself.')};
 $('#bTimer').onclick=()=>{const b=$('#bTimer');if(tmr){clearInterval(tmr);tmr=null;$('#pt').textContent='';b.textContent='Start timer';return}
@@ -331,7 +332,7 @@ const GEO={
 'Side triceps':[60,26,54,52,66,52,54,118,66,118,40,84,34,112,52,86,58,100,56,170,52,226,66,170,76,226],
 'Abs and thighs':[60,26,40,52,80,52,48,118,72,118,20,34,46,22,100,34,74,22,46,170,44,226,80,170,90,226],
 'Quad stance':[60,26,40,52,80,52,48,118,72,118,24,88,46,118,96,88,74,118,40,170,30,226,76,170,78,226]};
-let sil=GEO['Front relaxed'].slice(),animId=0,cam=null,facing='user',G=null,shots=[];
+let cam=null,facing='user',G=null,shots=[];
 const ORI={'Front relaxed':'f','Side relaxed':'s','Back relaxed':'b','Front double biceps':'f','Lat spread':'f','Side chest':'s','Back double biceps':'b','Side triceps':'s','Abs and thighs':'f','Quad stance':'f'};
 const SHADE={f:{out:'#EAF6E4',head:'#CFE5A0',torso:'#B5D77A',arm:'#A3CA68',leg:'#94BD5A',det:'#5E8A2E'},
  s:{out:'#EAF6E4',head:'#8FB85C',torso:'#7FAA4C',arm:'#729D42',leg:'#6A9640',det:'#D3EBAE'},
@@ -373,24 +374,19 @@ function silSVG(a){const C=SHADE[curOri],P=i=>[a[i],a[i+1]],hd=P(0),sL=P(2),sR=P
   else{const e0=lerp(sL,wL,.2),e1=lerp(sR,wR,.2);hl.push(pg([e0,[e0[0]+8,e0[1]],[wL[0]+8,wL[1]],wL])+pg([e1,[e1[0]-8,e1[1]],[wR[0]-8,wR[1]],wR]))}}
  if(H.has('core'))hl.push(curOri==='b'?`<rect x="${cx-9}" y="${wL[1]-12}" width="18" height="12" rx="4"/>`:side?`<ellipse cx="${cx+3}" cy="${sy+36}" rx="5" ry="14"/>`:abs());
  return `<g opacity=".78" stroke-linecap="round" stroke-linejoin="round">${outline}${body}${det}</g><g fill="${HLC}" stroke-width="0" opacity=".9">${hl.join('')}</g>`}
-function animTo(t){const from=sil.slice(),t0=performance.now(),id=++animId,dur=matchMedia('(prefers-reduced-motion: reduce)').matches?0:800;
- (function f(now){if(id!==animId)return;const k=dur?Math.min((now-t0)/dur,1):1,e=k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2;sil=from.map((v,i)=>v+(t[i]-v)*e);$('#sil').innerHTML=silSVG(sil);if(k<1)requestAnimationFrame(f)})(t0)}
-function showPose(p,label){const o=ORI[p.n]||'f';curOri=o;curHL=new Set(p.m||[]);$('#gname').textContent=(label||p.n)+' ('+({f:'facing the camera',s:'side on',b:'back to the camera'}[o])+')'+(p.m&&p.m.length?'. Lit up: '+p.m.join(', '):'');$('#gsteps').innerHTML=p.st.map(t=>`<li>${esc(t)}</li>`).join('');animTo(GEO[p.n]||GEO['Front relaxed'])}
+const POSE_PHOTOS=false; // set to true after adding photos to a poses/ folder named like front-double-biceps.jpg
+const slug=n=>n.toLowerCase().replace(/[^a-z0-9]+/g,'-');
+function illusSVG(n){const o=curOri,h=curHL;curOri=ORI[n]||'f';const q=POSES.find(x=>x.n===n);curHL=new Set(q?q.m:[]);const svg=`<svg viewBox="0 0 120 250" role="img" aria-label="${esc(n)} reference pose">${silSVG(GEO[n]||GEO['Front relaxed'])}</svg>`;curOri=o;curHL=h;return svg}
+function refImg(p){return POSE_PHOTOS?`<span class="refwrap" data-p="${esc(p.n)}"><img src="poses/${slug(p.n)}.jpg" alt="${esc(p.n)} reference pose" onerror="refFallback(this)"></span>`:`<span class="refwrap">${illusSVG(p.n)}</span>`}
+function refFallback(img){const w=img.parentElement;w.innerHTML=illusSVG(w.dataset.p)}
+function setRef(p){const b=$('#refbox');b.innerHTML=refImg(p);b.hidden=false;b.setAttribute('aria-label',p.n+' reference pose. Tap to enlarge.')}
+function showPose(p,label){const o=ORI[p.n]||'f';curOri=o;curHL=new Set(p.m||[]);$('#gname').textContent=(label||p.n)+' ('+({f:'facing the camera',s:'side on',b:'back to the camera'}[o])+')'+(p.m&&p.m.length?'. Lit up: '+p.m.join(', '):'');$('#gsteps').innerHTML=p.st.map(t=>`<li>${esc(t)}</li>`).join('');setRef(p)}
 const guideList=()=>POSES.filter(p=>p.m.some(m=>sel&&sel.has(m)));
 let isFull=false,ft=null;
 function flash(m){const f=$('#sflash');f.textContent=m;f.classList.add('on');clearTimeout(ft);ft=setTimeout(()=>f.classList.remove('on'),1800)}
-async function enterFull(){const st=$('#stage');st.classList.add('full');document.body.style.overflow='hidden';isFull=true;try{
- const rfs=st.requestFullscreen||st.webkitRequestFullscreen||st.msRequestFullscreen;
- if(rfs){await rfs.call(st,{navigationUI:'hide'});}
- else if($('#vid').webkitEnterFullscreen){$('#vid').webkitEnterFullscreen();}
-}catch(e){try{const v=$('#vid');if(v.webkitEnterFullscreen)v.webkitEnterFullscreen();}catch(x){}}
-camUI();return isFull}
-function exitFull(){const st=$('#stage');st.classList.remove('full');document.body.style.overflow='';const was=isFull;isFull=false;
- try{if(document.fullscreenElement){const ex=document.exitFullscreen||document.webkitExitFullscreen||document.msExitFullscreen;if(ex)ex.call(document);}
-  else{const v=$('#vid');if(v.webkitDisplayingFullscreen&&v.webkitExitFullscreen)v.webkitExitFullscreen();}}catch(e){}
- camUI();return was}
+async function enterFull(){const st=$('#stage');st.classList.add('full');document.body.style.overflow='hidden';isFull=true;try{if(st.requestFullscreen)await st.requestFullscreen({navigationUI:'hide'})}catch(e){}camUI()}
+function exitFull(){const st=$('#stage');st.classList.remove('full');document.body.style.overflow='';const was=isFull;isFull=false;if(document.fullscreenElement){try{document.exitFullscreen()}catch(e){}}camUI();return was}
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&isFull){$('#stage').classList.remove('full');document.body.style.overflow='';isFull=false;camUI()}});
-document.addEventListener('webkitfullscreenchange',()=>{if(!document.webkitFullscreenElement&&isFull){$('#stage').classList.remove('full');document.body.style.overflow='';isFull=false;camUI()}});
 function camUI(){const on=!!cam;$('#bCam').hidden=on;['bFlip','bGuide','bShot','bFull','bOff'].forEach(id=>$('#'+id).hidden=!on);$('#bFull').textContent=isFull?'Exit full screen':'Full screen';$('#stage').classList.toggle('rear',facing!=='user');const g=$('#goverlay');if(!G){g.textContent=on?'':'Camera is off';g.className=on?'':'off'}}
 const getStream=()=>navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:1280},height:{ideal:1920}},audio:false});
 async function camOn(){if(!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)){toast('This browser can\'t open the camera.',1);return}
@@ -413,6 +409,7 @@ function snap(name){const v=$('#vid');if(!cam||!v.videoWidth){toast('The camera 
 function drawGallery(){$('#gallery').innerHTML=shots.length?`<div class="gal">${shots.map((x,i)=>`<figure><img src="${x.u}" alt="${esc(x.n)}"><figcaption>${esc(x.n)}</figcaption><a download="pose-${i+1}.jpg" href="${x.u}">Save</a></figure>`).join('')}</div><div class="row"><button class="alt" id="bClr" type="button">Clear photos</button></div><p class="tag">These photos exist only on this page. Save the ones you want before you close it.</p>`:''}
 $('#bCam').onclick=()=>{if(!guideList().length){toast('Pick the muscles you trained first.',1);return}camOn()};
 $('#bOff').onclick=camOff;
+$('#refbox').onclick=()=>$('#refbox').classList.toggle('big');
 $('#bFull').onclick=()=>isFull?exitFull():enterFull();
 $('#bFlip').onclick=flipCam;
 $('#bGuide').onclick=guideStart;
