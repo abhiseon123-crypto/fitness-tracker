@@ -68,6 +68,8 @@ details.ex summary::-webkit-details-marker{display:none}details.ex summary:befor
 details.ex summary b{font-weight:700}details.ex .how{padding:0 0 16px 22px}
 .shots{display:grid;grid-template-columns:1fr 1fr;gap:12px;max-width:440px;margin:6px 0 12px}.shots figure{margin:0}.shots img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:16px;background:var(--lo);display:block;box-shadow:var(--raise-s)}
 .shots figcaption{font-size:.75rem;color:var(--mute);margin-top:6px}.how ol{margin:6px 0;padding-left:20px}.how li{margin:4px 0}.tag{font-size:.8rem;color:var(--mute)}
+.chips{display:flex;flex-wrap:wrap;gap:12px;margin-top:14px}.chip{min-height:44px;padding:0 18px;border-radius:999px;color:var(--mute)}.chip[aria-pressed=true]{box-shadow:var(--inset-s);color:var(--accent)}
+ol.steps{margin:12px 0;padding-left:22px}ol.steps li{margin:10px 0;padding-left:4px}
 #login{position:fixed;inset:0;z-index:20;background:var(--bg);display:grid;place-items:center;padding:24px;overflow:auto}#login[hidden]{display:none}
 #login form{grid-template-columns:1fr;max-width:380px;width:100%;margin:0;padding:30px 26px;border-radius:30px;box-shadow:var(--raise)}
 @media(min-width:900px){body{padding:0 0 0 224px}nav{top:16px;bottom:16px;left:16px;right:auto;width:192px;flex-direction:column;justify-content:flex-start;padding:18px 12px;border-radius:28px}
@@ -83,6 +85,7 @@ nav a{flex:none;flex-direction:row;gap:12px;padding:13px 16px;font-size:1rem}#to
 <a href="#exercise" data-v="exercise"><svg viewBox="0 0 24 24"><path d="M3 9v6M7 6v12M17 6v12M21 9v6M7 12h10"/></svg>Exercise</a>
 <a href="#meals" data-v="meals"><svg viewBox="0 0 24 24"><path d="M7 3v8M4 3v5a3 3 0 006 0V3M7 11v10M17 3c-2 2-3 5-3 8h3v10"/></svg>Meals</a>
 <a href="#plan" data-v="plan"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>Plan</a>
+<a href="#pose" data-v="pose"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Pose</a>
 <a href="#profile" data-v="profile"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg>Profile</a>
 </nav>
 <main id="main">
@@ -120,6 +123,24 @@ nav a{flex:none;flex-direction:row;gap:12px;padding:13px 16px;font-size:1rem}#to
 <label>Equipment<select name="eq"><option>Full gym<option>Dumbbells only<option>Bodyweight only<option>Home basic (bands + dumbbells)</select></label>
 <label class="full">Notes<input name="notes" placeholder="Bad left shoulder, no running"></label><button class="go">Build weekly plan</button><button type="button" class="alt" id="bClear">Clear plan</button></form><div class="week" id="week"></div></section></div>
 
+<div class="view" id="v-pose">
+<h1>Pose</h1><p class="mute">A short photo routine for right after you train, while your muscles are warm. Shoot the same way each time so your progress is easy to compare.</p>
+<section><h2>Set up your shot</h2>
+<ol class="steps"><li>Stand near a window or a lamp so light falls on you from the front or side. Avoid a bright light behind you.</li>
+<li>Prop your phone upright at chest height, about 2 to 3 metres away, so your whole body fits in the frame.</li>
+<li>Use a plain background and the same spot every time.</li>
+<li>Shoot within about 15 minutes of finishing, after a few sips of water.</li>
+<li>Wear fitted shorts, and a fitted top if you prefer. Baggy clothes hide changes.</li>
+<li>Use the timer below. Take 2 or 3 shots per pose, hold each for 3 to 5 seconds, and breathe out as you flex.</li></ol>
+<p class="tag">Stop if anything hurts or you feel dizzy. Photos stay on your phone; this app doesn't store them.</p></section>
+<section><h2>What did you train?</h2><p class="mute">Pick the muscle groups to get extra poses that show them off.</p>
+<div class="chips" id="chips"></div><div class="row"><button type="button" class="alt" id="bAuto">Use today's workout</button></div></section>
+<section><h2>Your pose sequence</h2><p class="mute">Shoot these in order. Tap a pose for the steps.</p><div id="poseList"></div></section>
+<section><h2>Self-timer</h2><p class="mute">Start it, step back, and take your pose. Your phone buzzes at the end.</p>
+<form id="fTimer" onsubmit="return false"><label>Seconds<select id="tsec"><option>5<option selected>10<option>15<option>20</select></label><button type="button" class="go" id="bTimer">Start timer</button></form>
+<div id="pt" style="font-stretch:125%;font-weight:900;font-size:2.6rem;margin-top:14px" aria-live="polite"></div></section>
+</div>
+
 <div class="view" id="v-profile">
 <h1>Profile</h1>
 <section><h2>Body and goals</h2><p class="mute">Used to size calorie burn and workouts.</p>
@@ -148,9 +169,9 @@ let tt;function toast(m,err){const t=$('#toast');t.textContent=m;t.className='on
 const kcalOn=d=>S.meals.filter(m=>m.d===d).reduce((a,m)=>a+m.kcal,0);
 const fmt=n=>Math.round(n).toLocaleString();
 
-function route(){const v=(location.hash.slice(1)||'dashboard');const k=['dashboard','exercise','meals','plan','profile'].includes(v)?v:'dashboard';
+function route(){const v=(location.hash.slice(1)||'dashboard');const k=['dashboard','exercise','meals','plan','pose','profile'].includes(v)?v:'dashboard';
 $$('.view').forEach(e=>e.classList.toggle('on',e.id==='v-'+k));$$('nav a').forEach(a=>a.toggleAttribute('aria-current',a.dataset.v===k)||0);
-$$('nav a').forEach(a=>a.dataset.v===k?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));window.scrollTo(0,0)}
+$$('nav a').forEach(a=>a.dataset.v===k?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));if(k==='pose')renderPose();window.scrollTo(0,0)}
 addEventListener('hashchange',route);
 
 function render(){
@@ -253,6 +274,30 @@ $('#fMeal').onsubmit=e=>{e.preventDefault();const f=e.target,b=f.querySelector('
 $('#bToday').onclick=e=>busy(e.target,async()=>{const r=await ai([{text:`Build one workout session for today. ${ctx()} Eaten so far today: ${kcalOn(today())} kcal of ${S.prof.kcal||'unknown'} goal. Gym window: ${S.prof.gs||'?'} to ${S.prof.ge||'?'}. Reply as JSON {"title":string,"note":string,"items":[{"name":"standard English exercise name only, e.g. Barbell Squat","detail":"sets x reps, rest","steps":["3 to 4 short form cues"]}]}. Include warm-up and cool-down as items.`}]);
  showSession(r)});
 
+const MUS={chest:/bench|chest|press|fly|push.?up|dip/i,back:/row|pull|lat |lat$|deadlift|chin/i,shoulders:/shoulder|lateral|overhead|military|raise/i,arms:/curl|tricep|bicep|skull|hammer/i,legs:/squat|lunge|leg|calf|glute|hip|deadlift/i,core:/crunch|plank|sit.?up|abs|core|twist/i};
+const POSES=[
+{n:'Front relaxed',base:1,m:[],st:['Stand tall with feet hip-width apart.','Let your arms hang a little away from your body.','Relax your shoulders and look straight at the camera.'],cam:'Whole body in frame, camera at chest height.'},
+{n:'Side relaxed',base:1,m:[],st:['Turn 90 degrees so your side faces the camera.','Keep your arms relaxed at your sides and stand tall.','Look straight ahead, not at the camera. Repeat on the other side if you like.'],cam:'Same distance and height as the front shot.'},
+{n:'Back relaxed',base:1,m:[],st:['Turn so your back faces the camera.','Feet hip-width apart, arms slightly away from your body.','Keep your head level and your shoulders relaxed.'],cam:'Same distance and height as the front shot.'},
+{n:'Front double biceps',m:['arms','shoulders','chest'],st:['Raise both elbows to shoulder height and bend them.','Make fists and turn them toward your head.','Squeeze your biceps and draw your shoulder blades slightly together.'],cam:'Frame from the knees up, camera at chest height.'},
+{n:'Lat spread',m:['back','chest'],st:['Place your hands on your lower ribs with thumbs pointing back.','Push your elbows forward and out to widen your back.','Lift your chest and keep your chin level.'],cam:'Full body, front on.'},
+{n:'Side chest',m:['chest','arms'],st:['Turn sideways and bend the near knee a little.','Clasp your hands in front of you and squeeze your arms together.','Press your chest forward and hold.'],cam:'Side on, chest height.'},
+{n:'Back double biceps',m:['back','arms','legs'],st:['Face away from the camera and raise your elbows.','Make fists and flex your arms as in the front pose.','Point one foot slightly behind and squeeze your back and calf.'],cam:'Full body from behind.'},
+{n:'Side triceps',m:['arms'],st:['Turn sideways and clasp your hands behind your back.','Straighten the arm nearest the camera and push it back.','Squeeze your triceps and keep your chest up.'],cam:'Side on, from the waist up.'},
+{n:'Abs and thighs',m:['core','legs'],st:['Put your hands behind your head and keep your elbows wide.','Step one foot forward and tense the thigh.','Pull your ribs toward your hips and tighten your stomach.'],cam:'Full body, front on.'},
+{n:'Quad stance',m:['legs'],st:['Stand with one foot forward and slightly turned out.','Put your hands on your hips.','Press into the floor and tense your front thigh.'],cam:'Full body, front on, camera a little lower.'}];
+let sel=null,tmr=null;
+function todayMuscles(){const names=S.ex.filter(e=>e.d===today()).map(e=>e.name).concat(lastSession?(lastSession.items||[]).map(i=>typeof i==='string'?i:i.name):[]);const o=new Set();for(const n of names)for(const k in MUS)if(MUS[k].test(String(n||'')+' '))o.add(k);return o}
+function poseRow(p){return `<details class="ex"><summary><b>${esc(p.n)}</b><span class="mute">${p.m.length?esc(p.m.join(', ')):'Progress shot'}</span></summary><div class="how"><ol>${p.st.map(t=>`<li>${esc(t)}</li>`).join('')}</ol><p class="tag">Camera: ${esc(p.cam)}</p></div></details>`}
+function renderPose(){if(sel===null)sel=todayMuscles();
+ $('#chips').innerHTML=Object.keys(MUS).map(k=>`<button type="button" class="chip" data-mu="${k}" aria-pressed="${sel.has(k)}">${k[0].toUpperCase()+k.slice(1)}</button>`).join('');
+ const extra=POSES.filter(p=>!p.base&&p.m.some(m=>sel.has(m)));
+ $('#poseList').innerHTML=POSES.filter(p=>p.base).map(poseRow).join('')+(extra.length?extra.map(poseRow).join(''):'<p class="empty">Pick the muscles you trained above to add poses that show them.</p>')}
+$('#chips').onclick=e=>{const b=e.target.closest('[data-mu]');if(!b)return;sel.has(b.dataset.mu)?sel.delete(b.dataset.mu):sel.add(b.dataset.mu);renderPose()};
+$('#bAuto').onclick=()=>{sel=todayMuscles();renderPose();toast(sel.size?'Picked from today\'s workout.':'No exercises logged today. Pick the muscles yourself.')};
+$('#bTimer').onclick=()=>{const b=$('#bTimer');if(tmr){clearInterval(tmr);tmr=null;$('#pt').textContent='';b.textContent='Start timer';return}
+ let n=+$('#tsec').value;$('#pt').textContent=n;b.textContent='Cancel';
+ tmr=setInterval(()=>{n--;if(n>0){$('#pt').textContent=n;if(n<=3&&navigator.vibrate)navigator.vibrate(60)}else{clearInterval(tmr);tmr=null;$('#pt').textContent='Hold the pose';b.textContent='Start timer';if(navigator.vibrate)navigator.vibrate([200,100,200]);toast('Photo time. Hold the pose.')}},1000)};
 $('#fPlan').onsubmit=e=>{e.preventDefault();const f=e.target;busy(f.querySelector('button'),async()=>{
  const r=await ai([{text:`Build a weekly workout plan. Goal: ${f.goal.value}. Experience: ${f.exp.value}. Days per week: ${f.days.value}. Equipment: ${f.eq.value}. Notes: ${f.notes.value}. ${ctx()} Reply as JSON array of {"day":string,"focus":string,"items":[{"name":"standard English exercise name only","detail":"sets x reps"}]}, including rest days with empty items.`}]);
  const arr=Array.isArray(r)?r:(r&&(r.plan||r.days||r.week||Object.values(r).find(Array.isArray)));
